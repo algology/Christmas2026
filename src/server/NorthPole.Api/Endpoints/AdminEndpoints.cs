@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using NorthPole.Api.Moderation;
 using NorthPole.Api.Persistence;
 using NorthPole.Api.Security;
 using NorthPole.Core.Rooms;
@@ -20,6 +21,7 @@ public static class AdminEndpoints
     public sealed record CreateAdminRequest(string? Username, string? Password);
     public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
     public sealed record HostPinRequest(string? Pin);
+    public sealed record BlockedWordsRequest(string? Words);
     public sealed record GameSettingsRequest(Dictionary<string, int?>? Values);
 
     public static void MapAdminEndpoints(this IEndpointRouteBuilder app)
@@ -206,13 +208,23 @@ public static class AdminEndpoints
         });
 
         // ---- settings
-        admin.MapGet("/settings", (HostPinService pin) => Results.Ok(new { hostPinRequired = pin.IsRequired }));
+        admin.MapGet("/settings", (HostPinService pin, WordListStore words, TextModerator moderator) => Results.Ok(new
+        {
+            hostPinRequired = pin.IsRequired,
+            blockedWords = words.AsText(),
+            paxmodConfigured = moderator.PaxmodAvailable,
+        }));
         admin.MapPut("/settings/host-pin", async (HostPinRequest req, HostPinService pin, CancellationToken ct) =>
         {
             if (!string.IsNullOrWhiteSpace(req.Pin) && req.Pin.Trim().Length is < 3 or > 32)
                 return Results.BadRequest(new { error = "PIN must be 3–32 characters (or empty to remove it)." });
             await pin.SetAsync(req.Pin, ct);
             return Results.Ok(new { hostPinRequired = pin.IsRequired });
+        });
+        admin.MapPut("/settings/blocked-words", async (BlockedWordsRequest req, WordListStore words, CancellationToken ct) =>
+        {
+            await words.SetAsync(req.Words, ct);
+            return Results.Ok(new { blockedWords = words.AsText(), count = words.Words.Count });
         });
 
         // ---- per-game settings (rounds, timers)

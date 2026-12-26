@@ -18,6 +18,7 @@ services:
       Admin__Password: ${ADMIN_PASSWORD:-}
       Party__HostPin: ${HOST_PIN:-}
       Analytics__GoogleMeasurementId: ${GA_MEASUREMENT_ID:-}
+      Paxmod__ApiKey: ${PAXMOD_API_KEY:-}
       TZ: ${TZ:-America/Chicago}
     ports:
       - "${APP_PORT:-8080}:8080"

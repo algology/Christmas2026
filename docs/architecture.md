@@ -72,4 +72,4 @@ Modules only ever touch a `RoundContext` (players, clock, RNG, `Award`, `Cue`, `
 ## Known limits
 
 - Rooms are in memory, so restarting the container ends live parties (history is kept). One app instance only; scaling out would need a SignalR backplane plus shared room state.
-- There is no moderation of typed answers. This is by design for a family party; see the backlog issues.
+- Typed answers and names can optionally be screened: an admin word list, and/or Paxmod when a Head Elf turns it on and an API key is configured. Holiday Notes stay unfiltered.

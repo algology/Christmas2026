@@ -23,6 +23,15 @@ public sealed partial class Room
     /// <summary>When on: mystery gifts, side bets and secret missions.</summary>
     public bool Surprises { get; private set; } = true;
 
+    /// <summary>
+    /// When on (and the server has a Paxmod API key), player names and typed answers are
+    /// screened by Paxmod before they reach the TV. Off by default. Set from the API host.
+    /// </summary>
+    public bool Paxmod { get; private set; }
+
+    /// <summary>True when the server has a Paxmod API key. Set by the API when creating/restoring rooms.</summary>
+    public bool PaxmodAvailable { get; set; }
+
     private static readonly object NewsSender = new { id = Guid.Empty, name = "North Pole News", avatar = "elf" };
 
     private static readonly string[] MissionList =

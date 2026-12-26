@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
+using NorthPole.Api.Moderation;
 using NorthPole.Core.Rooms;
 
 namespace NorthPole.Api.Realtime;
@@ -9,11 +10,12 @@ namespace NorthPole.Api.Realtime;
 /// Server → client messages: "state" (a full view snapshot), "events" (cues and drawing
 /// strokes, TV only) and "kicked". Client → server: the methods below.
 /// </summary>
-public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, NorthPole.Api.Security.HubGuard guard, ILogger<GameHub> log) : Hub
+public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, NorthPole.Api.Security.HubGuard guard, TextModerator moderator, ILogger<GameHub> log) : Hub
 {
     public static string HostGroup(string code) => $"host:{code}";
 
     private const string TooManyTries = "Too many tries. Wait a minute and try again.";
+    private const string NameBlocked = "Please pick a different name.";
 
     private string Ip => Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
@@ -36,11 +38,16 @@ public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, Nort
         return new { ok = true, view = room.HostView(), strokes = room.QueryRound("strokes") };
     }
 
-    public object JoinAsPlayer(string code, string? name, string? avatar, string? token)
+    public async Task<object> JoinAsPlayer(string code, string? name, string? avatar, string? token)
     {
         if (!guard.JoinAllowed(Ip)) return new { ok = false, error = TooManyTries };
         var room = rooms.Find(code);
         if (room is null) { guard.JoinFailed(Ip); return new { ok = false, error = "No party with that code. Check the TV!" }; }
+
+        // Rejoins reuse the saved seat; only screen a fresh name.
+        if (!room.WouldReconnect(token) && await moderator.IsBlockedAsync(name, room.Paxmod))
+            return new { ok = false, error = NameBlocked };
+
         var result = room.Join(name, avatar, token);
         if (!result.Ok) return new { ok = false, error = result.Error };
         var player = result.Player!;
@@ -57,9 +64,12 @@ public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, Nort
     }
 
     /// <summary>In-game action (answer, vote, tap, stroke...). Fire-and-forget; results arrive via "state".</summary>
-    public void Act(string action, JsonElement data)
+    public async Task Act(string action, JsonElement data)
     {
         if (Me() is not { } me || !guard.MessageAllowed(Context.ConnectionId)) return;
+        // Typed answers that land on the TV (fibs, guesses, clues…). Holiday Notes are separate.
+        if (TryGetText(data, out var text) && await moderator.IsBlockedAsync(text, me.Room.Paxmod))
+            return;
         me.Room.PlayerAction(me.PlayerId, action, data);
     }
 
@@ -76,11 +86,12 @@ public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, Nort
         if (Me() is not { } me) return "You're not in a party.";
         if (!guard.MessageAllowed(Context.ConnectionId)) return "Slow down, elf!";
         Guid? to = Guid.TryParse(toPlayerId, out var g) ? g : null;
+        // Holiday Notes stay unfiltered by design (see docs/decisions.md).
         return me.Room.SendNote(me.PlayerId, to, text, anonymous);
     }
 
     /// <summary>Lobby/flow commands. Returns an error message, or null on success.</summary>
-    public string? Command(string command, JsonElement data)
+    public async Task<string?> Command(string command, JsonElement data)
     {
         if (Me() is not { } me) return "You're not in a party.";
         if (!guard.MessageAllowed(Context.ConnectionId)) return "Slow down, elf!";
@@ -96,7 +107,8 @@ public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, Nort
                 if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("pace", out var pc) && Enum.TryParse<Pace>(pc.GetString(), true, out var p)) pace = p;
                 bool? doubleFinale = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("doubleFinale", out var df) && df.ValueKind is JsonValueKind.True or JsonValueKind.False ? df.GetBoolean() : null;
                 bool? surprises = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("surprises", out var sp) && sp.ValueKind is JsonValueKind.True or JsonValueKind.False ? sp.GetBoolean() : null;
-                return room.Configure(id, playlist, pace, doubleFinale, surprises);
+                bool? paxmod = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("paxmod", out var px) && px.ValueKind is JsonValueKind.True or JsonValueKind.False ? px.GetBoolean() : null;
+                return room.Configure(id, playlist, pace, doubleFinale, surprises, paxmod);
             case "start": return room.StartGame(id);
             case "advance": return room.Advance(id);
             case "end": return room.EndGame(id);
@@ -113,6 +125,8 @@ public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, Nort
             case "rename":
                 var name = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("name", out var n) ? n.GetString() : null;
                 var avatar = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("avatar", out var a) ? a.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(name) && await moderator.IsBlockedAsync(name, room.Paxmod))
+                    return NameBlocked;
                 return room.Rename(id, name, avatar) ? null : "You can only change that in the lobby.";
             default: return "Unknown command.";
         }
@@ -152,5 +166,14 @@ public sealed class GameHub(RoomManager rooms, ConnectionRegistry registry, Nort
         if (info is not { Role: ClientRole.Player, PlayerId: { } pid }) return null;
         var room = rooms.Find(info.RoomCode);
         return room is null ? null : (room, pid);
+    }
+
+    private static bool TryGetText(JsonElement data, out string text)
+    {
+        text = "";
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("text", out var v) || v.ValueKind != JsonValueKind.String)
+            return false;
+        text = v.GetString() ?? "";
+        return text.Length > 0;
     }
 }

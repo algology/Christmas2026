@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using NorthPole.Api.Moderation;
 using NorthPole.Api.Security;
 using NorthPole.Core.Games;
 using NorthPole.Core.Players;
@@ -49,10 +51,11 @@ public static class PublicEndpoints
                 .OrderBy(_ => Random.Shared.Next()).Take(40));
         }).RequireRateLimiting("lookup");
 
-        api.MapPost("/rooms", (CreateRoomRequest req, RoomManager rooms, HostPinService pin) =>
+        api.MapPost("/rooms", (CreateRoomRequest req, RoomManager rooms, HostPinService pin, IOptions<PaxmodOptions> paxmod) =>
         {
             if (!pin.Check(req.Pin)) return Results.Json(new { error = "That's not the right host PIN." }, statusCode: 403);
             var room = rooms.Create();
+            room.PaxmodAvailable = paxmod.Value.IsConfigured;
             return Results.Ok(new { code = room.Code, hostToken = room.HostToken });
         }).RequireRateLimiting("strict");
 

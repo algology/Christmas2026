@@ -82,6 +82,23 @@ public sealed partial class Room
 
     // ---------------------------------------------------------------- players
 
+    /// <summary>True when this token already owns a seat (a phone reconnecting after a refresh).</summary>
+    public bool WouldReconnect(string? token)
+    {
+        if (string.IsNullOrEmpty(token)) return false;
+        var bytes = System.Text.Encoding.UTF8.GetBytes(token);
+        lock (_sync)
+        {
+            foreach (var p in _players)
+            {
+                var have = System.Text.Encoding.UTF8.GetBytes(p.Token);
+                if (have.Length == bytes.Length && CryptographicOperations.FixedTimeEquals(have, bytes))
+                    return true;
+            }
+            return false;
+        }
+    }
+
     public JoinResult Join(string? name, string? avatar, string? token = null)
     {
         lock (_sync)
@@ -192,7 +209,7 @@ public sealed partial class Room
 
     // ---------------------------------------------------------------- flow
 
-    public string? Configure(Guid byPlayer, IReadOnlyList<string>? playlist, Pace? pace, bool? doubleFinale = null, bool? surprises = null)
+    public string? Configure(Guid byPlayer, IReadOnlyList<string>? playlist, Pace? pace, bool? doubleFinale = null, bool? surprises = null, bool? paxmod = null)
     {
         lock (_sync)
         {
@@ -207,6 +224,8 @@ public sealed partial class Room
             if (pace is not null) Pace = pace.Value;
             if (doubleFinale is not null) DoubleFinale = doubleFinale.Value;
             if (surprises is not null) Surprises = surprises.Value;
+            // Only meaningful when the server has a Paxmod API key; ignored otherwise.
+            if (paxmod is not null && PaxmodAvailable) Paxmod = paxmod.Value;
             MarkDirty();
             Changed();
             return null;
@@ -689,6 +708,7 @@ public sealed partial class Room
             news = _news.Select(n => new { id = n.Id, kind = n.Kind, text = n.Text, avatar = n.Avatar }),
             awards = AwardsView(),
             surprises = SurprisesHostView(),
+            paxmod = new { available = PaxmodAvailable, on = Paxmod },
         };
     }
 
@@ -725,6 +745,7 @@ public sealed partial class Room
             awards = AwardsView(),
             noteCooldownUntil = _lastNote.TryGetValue(p.Id, out var ln) ? (ln + NoteCooldown).ToUnixTimeMilliseconds() : 0,
             surprises = SurprisesPlayerView(p, isHeadElf),
+            paxmod = new { available = PaxmodAvailable, on = Paxmod },
         };
     }
 
@@ -750,6 +771,7 @@ public sealed partial class Room
                 Pace = Pace,
                 DoubleFinale = DoubleFinale,
                 Surprises = Surprises,
+                Paxmod = Paxmod,
                 Playlist = _playlist.ToList(),
                 RoundIndex = _roundIndex,
                 JoinCounter = _joinCounter,
@@ -775,6 +797,7 @@ public sealed partial class Room
             room.Pace = state.Pace;
             room.DoubleFinale = state.DoubleFinale;
             room.Surprises = state.Surprises;
+            room.Paxmod = state.Paxmod;
             var playlist = state.Playlist.Where(catalog.Contains).ToList();
             room._playlist = playlist.Count > 0 ? playlist : catalog.All.Select(g => g.Id).ToList();
             room._joinCounter = state.JoinCounter;
