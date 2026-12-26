@@ -86,6 +86,13 @@ export function HeadElfLobby({ view, run }: { view: PlayerView; run: (cmd: strin
         🎲 Surprises: mystery gifts, side bets &amp; secret missions
       </label>
 
+      {view.paxmod?.available && (
+        <label className={`pace__opt finale-opt${view.paxmod.on ? ' pace__opt--on' : ''}`}>
+          <input type="checkbox" checked={view.paxmod.on} onChange={(e) => void run('configure', { paxmod: e.target.checked })} />
+          Screen player names and typed answers (Paxmod)
+        </label>
+      )}
+
       <button
         className="key key--gilt key--block"
         disabled={busy}

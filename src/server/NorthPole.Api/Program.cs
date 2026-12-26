@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using NorthPole.Api.Endpoints;
+using NorthPole.Api.Moderation;
 using NorthPole.Api.Persistence;
 using NorthPole.Api.Realtime;
 using NorthPole.Api.Security;
@@ -24,9 +25,13 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.Configure<PartyOptions>(builder.Configuration.GetSection("Party"));
 builder.Services.Configure<AdminBootstrapOptions>(builder.Configuration.GetSection("Admin"));
 builder.Services.Configure<AnalyticsOptions>(builder.Configuration.GetSection("Analytics"));
+builder.Services.Configure<PaxmodOptions>(builder.Configuration.GetSection("Paxmod"));
 var analyticsId = builder.Configuration.GetSection("Analytics").Get<AnalyticsOptions>()?.ValidMeasurementId;
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Analytics:GoogleMeasurementId"]) && analyticsId is null)
     Console.WriteLine("Analytics: GA_MEASUREMENT_ID doesn't look like a GA4 ID (G-XXXXXXX); analytics is off.");
+var paxmodOpts = builder.Configuration.GetSection("Paxmod").Get<PaxmodOptions>() ?? new PaxmodOptions();
+if (paxmodOpts.IsConfigured)
+    Console.WriteLine("Paxmod: API key configured. Head Elves can turn on text screening in the lobby.");
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Host=localhost;Port=5432;Database=northpole;Username=northpole;Password=northpole";
@@ -47,6 +52,13 @@ builder.Services.AddSingleton<RoomSaver>();
 builder.Services.AddSingleton<ConnectionRegistry>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<HubGuard>();
+builder.Services.AddSingleton<WordListStore>();
+builder.Services.AddSingleton<TextModerator>();
+builder.Services.AddHttpClient(TextModerator.HttpClientName, (sp, client) =>
+{
+    var ms = Math.Clamp(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PaxmodOptions>>().Value.TimeoutMs, 500, 20_000);
+    client.Timeout = TimeSpan.FromMilliseconds(ms);
+});
 builder.Services.AddHostedService<RoomTicker>();
 builder.Services.AddSignalR(o =>
 {

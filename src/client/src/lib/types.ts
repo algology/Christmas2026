@@ -50,6 +50,8 @@ export interface InboxNote { id: number; from: Who | null; text: string; toAll: 
 export interface HostView extends CommonView {
   gameId: string
   surprises?: { on: boolean; betsOpen: boolean; betCount: number }
+  /** Present when the server knows about Paxmod; available = API key configured. */
+  paxmod?: { available: boolean; on: boolean }
   news: NewsItem[]
   maxPlayers: number
   players: HostPlayer[]
@@ -71,6 +73,7 @@ export interface PlayerSurprises {
 
 export interface PlayerView extends CommonView {
   surprises?: PlayerSurprises
+  paxmod?: { available: boolean; on: boolean }
   inbox: InboxNote[] | null
   noteCooldownUntil: number
   you: Who & { score: number; rank: number; roundPoints: number; isHeadElf: boolean }

@@ -20,7 +20,7 @@ A review of the whole app against the OWASP Top 10 (2021), plus a dependency aud
 - **A06 Vulnerable and Outdated Components.** `npm audit`: 0 vulnerabilities. `dotnet list package --vulnerable --include-transitive`: none. Dependabot is enabled; the .NET 11 image bumps (#13, #15) are deliberately on hold until the app targets net11.0.
 - **A08 Software and Data Integrity Failures.** CI builds the image from the repository; there is no CDN code (no external scripts or fonts).
 - **A09 Security Logging and Monitoring Failures.** Joins, room lifecycle and failures are logged. Game history is kept in Postgres.
-- **A10 Server-Side Request Forgery.** The server makes no outbound requests.
+- **A10 Server-Side Request Forgery.** The only optional outbound call is Paxmod (`POST https://www.paxmod.com/api/v1/text`) when a host enables screening and `PAXMOD_API_KEY` is set. The URL is fixed in code; player text is the request body only.
 - **Container.** The image runs as the non-root `app` user. Postgres is not published to the host. Compose refuses to start without `POSTGRES_PASSWORD`.
 
 ## Google Analytics (optional, added 2026-12-25)

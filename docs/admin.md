@@ -59,3 +59,11 @@ Add or remove admins and change your own password (8+ characters). You can't del
 ## Settings: host PIN
 
 When a PIN is set, starting a party on a TV asks for it. Players never need it. Remove it to let anyone host.
+
+## Settings: blocked words
+
+Optional list of whole words. Player names and typed game answers that contain any of them are rejected before they reach the TV. One word per line; empty list = off. Works alongside Paxmod when that is configured.
+
+## Settings: Paxmod
+
+If `PAXMOD_API_KEY` is set on the server, Head Elves see a lobby toggle to screen names and typed answers with Paxmod (in addition to the word list). Off per party until they turn it on. See the README for how to enable it.

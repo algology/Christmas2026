@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using NorthPole.Api.Moderation;
 using NorthPole.Api.Persistence;
 using NorthPole.Api.Security;
 using NorthPole.Data;
@@ -37,7 +38,8 @@ public static class DatabaseStartup
 
             // Bring back parties that were running before the restart. Any other game left
             // "playing" can never finish now.
-            var live = await app.Services.GetRequiredService<RoomSaver>().RestoreAsync(db, app.Services.GetRequiredService<NorthPole.Core.Rooms.RoomManager>());
+            var rooms = app.Services.GetRequiredService<NorthPole.Core.Rooms.RoomManager>();
+            var live = await app.Services.GetRequiredService<RoomSaver>().RestoreAsync(db, rooms);
             await db.Games.Where(g => g.Status == "playing" && !live.Contains(g.Id)).ExecuteUpdateAsync(s => s.SetProperty(g => g.Status, "abandoned"));
 
             await BootstrapAdminAsync(db, scope.ServiceProvider, log);
@@ -45,7 +47,12 @@ public static class DatabaseStartup
 
         await app.Services.GetRequiredService<ContentCache>().ReloadAsync();
         await app.Services.GetRequiredService<HostPinService>().InitializeAsync();
+        await app.Services.GetRequiredService<WordListStore>().InitializeAsync();
         await app.Services.GetRequiredService<GameSettingsStore>().LoadAsync();
+
+        var paxmodOn = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PaxmodOptions>>().Value.IsConfigured;
+        foreach (var room in app.Services.GetRequiredService<NorthPole.Core.Rooms.RoomManager>().Rooms)
+            room.PaxmodAvailable = paxmodOn;
     }
 
     private static async Task BootstrapAdminAsync(AppDbContext db, IServiceProvider sp, ILogger log)

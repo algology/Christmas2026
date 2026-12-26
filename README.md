@@ -77,6 +77,27 @@ cd src/client && npm install && npm run dev
 
 Tests: `dotnet test` (game rules, scoring, timers, room lifecycle, answer matching and seed content).
 
+## Optional text screening (word list + Paxmod)
+
+Player names and typed answers (Fibbing Elves, Merry Minds, Sketchy Santa, Elf Telephone, Secret Santa, Odd Elf Out, and similar) can be screened before they reach the TV. Holiday Notes stay unfiltered on purpose.
+
+**Admin word list** (always available): in `/admin` → Settings, add blocked words (one per line). Whole-word matches are rejected. Leave the list empty to turn it off.
+
+**Paxmod** (off by default):
+
+1. Set `PAXMOD_API_KEY` in `.env` (or `Paxmod__ApiKey` for the API) and restart. Never commit the key.
+2. In the lobby, the Head Elf turns on **Screen player names and typed answers (Paxmod)**.
+
+Both can run together: the word list first, then Paxmod when the host has enabled it. If Paxmod is slow or errors, the text is allowed so the party never hangs.
+
+Mint a short-lived test key (100 messages, 72 hours, no signup):
+
+```bash
+curl -X POST https://www.paxmod.com/api/v1/agent-key \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Christmas2026", "source": "github"}'
+```
+
 ## Project layout
 
 ```

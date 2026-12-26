@@ -81,15 +81,28 @@ export function UsersAdmin({ me }: { me: string }) {
 export function SettingsAdmin() {
   const [required, setRequired] = useState<boolean | null>(null)
   const [pin, setPin] = useState('')
+  const [words, setWords] = useState('')
+  const [paxmod, setPaxmod] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { api<{ hostPinRequired: boolean }>('/api/admin/settings').then((s) => setRequired(s.hostPinRequired)) }, [])
+  useEffect(() => {
+    api<{ hostPinRequired: boolean; blockedWords: string; paxmodConfigured: boolean }>('/api/admin/settings')
+      .then((s) => { setRequired(s.hostPinRequired); setWords(s.blockedWords ?? ''); setPaxmod(s.paxmodConfigured) })
+  }, [])
   const save = async (value: string) => {
     setError(null); setMsg(null)
     try {
       const r = await api<{ hostPinRequired: boolean }>('/api/admin/settings/host-pin', { method: 'PUT', json: { pin: value } })
       setRequired(r.hostPinRequired); setPin('')
       setMsg(r.hostPinRequired ? 'Host PIN saved.' : 'Host PIN removed: anyone can host.')
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed.') }
+  }
+  const saveWords = async () => {
+    setError(null); setMsg(null)
+    try {
+      const r = await api<{ blockedWords: string; count: number }>('/api/admin/settings/blocked-words', { method: 'PUT', json: { words } })
+      setWords(r.blockedWords)
+      setMsg(r.count === 0 ? 'Blocked-word list cleared.' : `Saved ${r.count} blocked ${r.count === 1 ? 'word' : 'words'}.`)
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed.') }
   }
   return (
@@ -106,6 +119,18 @@ export function SettingsAdmin() {
           {required && <button type="button" className="key key--ghost key--small" onClick={() => { if (confirm('Let anyone start a party?')) void save('') }}>Remove PIN</button>}
         </div>
       </form>
+      <form className="admin__form" onSubmit={(e) => { e.preventDefault(); void saveWords() }}>
+        <h2>Blocked words</h2>
+        <p>Player names and typed answers that contain any of these whole words are rejected before they reach the TV. One word per line. Leave empty to turn the list off. Works alongside Paxmod when that is enabled.</p>
+        <div className="field"><label htmlFor="words">Words</label><textarea id="words" className="input" rows={6} value={words} onChange={(e) => setWords(e.target.value)} placeholder={"one word per line"} /></div>
+        <button className="key key--gilt key--small">Save word list</button>
+      </form>
+      <div className="admin__form">
+        <h2>Paxmod</h2>
+        <p>{paxmod
+          ? <>API key is configured. Head Elves can turn on <strong>Screen player text</strong> in the lobby so names and typed answers are checked by Paxmod (in addition to the word list).</>
+          : <>Optional. Set <code>PAXMOD_API_KEY</code> (or <code>Paxmod__ApiKey</code>) in the server environment, then restart. Off by default until a Head Elf enables it for their party.</>}</p>
+      </div>
     </section>
   )
 }
